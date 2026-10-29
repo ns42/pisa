@@ -1,10 +1,12 @@
 package com.pisa.app.feature.question.presentation
 
 import androidx.paging.testing.asSnapshot
+import app.cash.turbine.test
 import com.pisa.app.feature.question.domain.entity.Question
 import com.pisa.app.feature.question.domain.usecase.GetPagedQuestionsUseCase
 import com.pisa.app.feature.question.domain.usecase.SyncQuestionsUseCase
 import com.pisa.app.feature.question.fake.FakeQuestionRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -81,6 +83,43 @@ class QuestionListViewModelTest {
         // Then
         assertEquals(2, repository.syncCalls)
         assertEquals(QuestionListUiState(), viewModel.uiState.value)
+    }
+
+    @Test
+    fun `falls back to a generic message when the error has none`() = runTest(testDispatcher) {
+        // Given
+        val repository = FakeQuestionRepository(syncResult = Result.failure(IllegalStateException()))
+
+        // When
+        val viewModel = viewModel(repository)
+        advanceUntilIdle()
+
+        // Then
+        assertEquals(QuestionListUiState(syncError = "Unknown error"), viewModel.uiState.value)
+    }
+
+    @Test
+    fun `retry clears the error while syncing`() = runTest(testDispatcher) {
+        // Given
+        val repository = FakeQuestionRepository(syncResult = Result.failure(IllegalStateException("corrupt")))
+        val viewModel = viewModel(repository)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        repository.syncGate = gate
+        repository.syncResult = Result.success(Unit)
+
+        viewModel.uiState.test {
+            assertEquals(QuestionListUiState(syncError = "corrupt"), awaitItem())
+
+            // When
+            viewModel.onAction(QuestionListAction.Retry)
+
+            // Then
+            assertEquals(QuestionListUiState(isSyncing = true), awaitItem())
+            gate.complete(Unit)
+            assertEquals(QuestionListUiState(), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
