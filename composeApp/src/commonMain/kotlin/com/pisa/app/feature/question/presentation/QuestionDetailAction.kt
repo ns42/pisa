@@ -7,4 +7,7 @@ sealed interface QuestionDetailAction {
      * is closed once the answer is saved; on failure it stays open and shows the error.
      */
     data class SaveAnswer(val text: String, val leaveAfterwards: Boolean = false) : QuestionDetailAction
+
+    /** The screen has acted on [QuestionDetailUiState.closeScreen]. */
+    data object CloseScreenHandled : QuestionDetailAction
 }

@@ -4,6 +4,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
+import com.pisa.app.core.navigation.LeaveGuard
 import com.pisa.app.feature.question.presentation.QuestionDetailRoot
 import com.pisa.app.feature.question.presentation.QuestionListRoot
 import kotlinx.serialization.Serializable
@@ -28,10 +29,12 @@ fun NavController.navigateToQuestionDetail(number: Int) {
  *
  * @param onOpenQuestion opens the detail of a question, e.g. [navigateToQuestionDetail].
  * @param onNavigateUp leaves the detail again, e.g. [NavController.navigateUp].
+ * @param leaveGuard is what the app shell asks before it navigates away from the detail.
  */
 fun NavGraphBuilder.questionGraph(
     onOpenQuestion: (number: Int) -> Unit,
     onNavigateUp: () -> Unit,
+    leaveGuard: LeaveGuard,
 ) {
     navigation<QuestionGraphRoute>(startDestination = QuestionListRoute) {
         composable<QuestionListRoute> {
@@ -39,7 +42,7 @@ fun NavGraphBuilder.questionGraph(
         }
         // QuestionDetailViewModel reads the route (the question number) from its SavedStateHandle.
         composable<QuestionDetailRoute> {
-            QuestionDetailRoot(onNavigateUp = onNavigateUp)
+            QuestionDetailRoot(onNavigateUp = onNavigateUp, leaveGuard = leaveGuard)
         }
     }
 }

@@ -15,13 +15,14 @@
     <string name="question_detail_title">Frage %1$d</string>
     <string name="question_detail_points">%1$d Punkte</string>
     <string name="question_detail_not_found">Frage %1$d gibt es nicht.</string>
+    <string name="question_detail_load_error">Frage konnte nicht geladen werden.</string>
 
     <!-- Answer -->
     <string name="answer_label">Deine Antwort</string>
     <string name="answer_save">Speichern</string>
     <string name="answer_unsaved">Ungespeicherte Änderungen</string>
     <string name="answer_not_synced">Gespeichert, noch nicht synchronisiert</string>
-    <string name="answer_save_error">Antwort konnte nicht gespeichert werden: %1$s</string>
+    <string name="answer_save_error">Antwort konnte nicht gespeichert werden.</string>
     <string name="answer_format_bold">Fett</string>
     <string name="answer_format_italic">Kursiv</string>
     <string name="answer_format_bullet_list">Aufzählung</string>

@@ -123,7 +123,7 @@ class QuestionDetailViewModelTest {
             assertEquals(false, saved.isSaving)
             assertEquals("Fliegenpilz", saved.answer)
             assertEquals(false, saved.isAnswerSynced)
-            assertEquals(null, saved.saveError)
+            assertEquals(false, saved.saveFailed)
         }
         assertEquals(listOf(1 to "Fliegenpilz"), answers.saved)
     }
@@ -144,6 +144,21 @@ class QuestionDetailViewModelTest {
     }
 
     @Test
+    fun `a handled close request does not close the screen again`() = runTest(testDispatcher) {
+        // Given
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("Fliegenpilz", leaveAfterwards = true))
+        advanceUntilIdle()
+
+        // When
+        viewModel.onAction(QuestionDetailAction.CloseScreenHandled)
+
+        // Then
+        assertEquals(false, viewModel.uiState.value.closeScreen)
+    }
+
+    @Test
     fun `save and leave keeps the screen open when saving fails`() = runTest(testDispatcher) {
         // Given
         answers.saveResult = Result.failure(IllegalStateException("disk full"))
@@ -157,7 +172,7 @@ class QuestionDetailViewModelTest {
         // Then
         val state = viewModel.uiState.value
         assertEquals(false, state.closeScreen)
-        assertEquals("disk full", state.saveError)
+        assertEquals(true, state.saveFailed)
     }
 
     @Test
@@ -173,8 +188,101 @@ class QuestionDetailViewModelTest {
 
         // Then
         val state = viewModel.uiState.value
-        assertEquals("disk full", state.saveError)
+        assertEquals(true, state.saveFailed)
         assertEquals(false, state.isSaving)
         assertEquals("", state.answer)
+    }
+
+    @Test
+    fun `a new save clears the previous save failure`() = runTest(testDispatcher) {
+        // Given
+        answers.saveResult = Result.failure(IllegalStateException("disk full"))
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("Fliegenpilz"))
+        advanceUntilIdle()
+
+        // When
+        answers.saveResult = Result.success(Unit)
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("Fliegenpilz"))
+        advanceUntilIdle()
+
+        // Then
+        assertEquals(false, viewModel.uiState.value.saveFailed)
+    }
+
+    @Test
+    fun `overlapping saves run in order and the last text stays`() = runTest(testDispatcher) {
+        // Given
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        answers.saveGate = gate
+
+        // When
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("erste"))
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("zweite"))
+        advanceUntilIdle()
+
+        // Then
+        assertEquals(listOf(1 to "erste"), answers.saved)
+        assertEquals(true, viewModel.uiState.value.isSaving)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(1 to "erste", 1 to "zweite"), answers.saved)
+        assertEquals("zweite", viewModel.uiState.value.answer)
+        assertEquals(false, viewModel.uiState.value.isSaving)
+    }
+
+    @Test
+    fun `a plain save finishing later does not undo save and leave`() = runTest(testDispatcher) {
+        // Given
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        // When
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("erste", leaveAfterwards = true))
+        viewModel.onAction(QuestionDetailAction.SaveAnswer("zweite"))
+        advanceUntilIdle()
+
+        // Then
+        assertEquals(true, viewModel.uiState.value.closeScreen)
+    }
+
+    @Test
+    fun `reports a failing read instead of loading forever`() = runTest(testDispatcher) {
+        // Given
+        answers.observeError = IllegalStateException("database unavailable")
+
+        // When
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        // Then
+        val state = viewModel.uiState.value
+        assertEquals(false, state.isLoading)
+        assertEquals(true, state.loadFailed)
+        assertEquals(false, state.isNotFound)
+    }
+
+    @Test
+    fun `a draft that only differs by trailing whitespace has no unsaved changes`() {
+        // Given
+        val state = QuestionDetailUiState(questionNumber = 1, isLoading = false, answer = "Hallo")
+
+        // Then
+        assertEquals(false, state.hasUnsavedChanges("Hallo "))
+        assertEquals(false, state.hasUnsavedChanges("Hallo\n\n"))
+        assertEquals(true, state.hasUnsavedChanges("Hallo Welt"))
+    }
+
+    @Test
+    fun `a restored draft has no unsaved changes while the answer is still loading`() {
+        // Given
+        val state = QuestionDetailUiState(questionNumber = 1, isLoading = true)
+
+        // Then
+        assertEquals(false, state.hasUnsavedChanges("Notiz"))
     }
 }

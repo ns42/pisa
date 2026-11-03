@@ -18,7 +18,13 @@ class FakeAnswerRepository(
     /** When set, [saveAnswer] suspends until it completes, so tests can observe the in-flight state. */
     var saveGate: CompletableDeferred<Unit>? = null
 
-    override fun observeAnswer(questionNumber: Int): Flow<Answer?> = answers.map { it[questionNumber] }
+    /** When set, [observeAnswer] fails with it, like a database that can't be read. */
+    var observeError: Throwable? = null
+
+    override fun observeAnswer(questionNumber: Int): Flow<Answer?> = answers.map {
+        observeError?.let { error -> throw error }
+        it[questionNumber]
+    }
 
     /** Like the real repository: a successful save is stored locally as not yet synced. */
     override suspend fun saveAnswer(questionNumber: Int, text: String): Result<Unit> {

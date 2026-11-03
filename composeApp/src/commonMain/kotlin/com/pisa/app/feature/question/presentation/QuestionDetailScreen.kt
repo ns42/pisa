@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
+import com.pisa.app.core.navigation.LeaveGuard
 import com.pisa.app.resources.Res
 import com.pisa.app.resources.answer_format_bold
 import com.pisa.app.resources.answer_format_bullet_list
@@ -64,6 +66,7 @@ import com.pisa.app.resources.ic_format_italic
 import com.pisa.app.resources.ic_format_list_bulleted
 import com.pisa.app.resources.ic_format_list_numbered
 import com.pisa.app.resources.navigation_back
+import com.pisa.app.resources.question_detail_load_error
 import com.pisa.app.resources.question_detail_not_found
 import com.pisa.app.resources.question_detail_points
 import com.pisa.app.resources.question_detail_title
@@ -77,10 +80,12 @@ import org.koin.compose.viewmodel.koinViewModel
  * Screen entry point: the only composable that knows the ViewModel.
  *
  * @param onNavigateUp returns to the previous screen (top app bar back button).
+ * @param leaveGuard asks before navigation from outside this screen drops unsaved changes.
  */
 @Composable
 fun QuestionDetailRoot(
     onNavigateUp: () -> Unit,
+    leaveGuard: LeaveGuard,
     modifier: Modifier = Modifier,
     viewModel: QuestionDetailViewModel = koinViewModel(),
 ) {
@@ -90,14 +95,15 @@ fun QuestionDetailRoot(
         state = state,
         onAction = viewModel::onAction,
         onNavigateUp = onNavigateUp,
+        leaveGuard = leaveGuard,
         modifier = modifier,
     )
 }
 
 /**
- * The answer being edited lives in a [RichTextState] (saved across configuration changes and tab
- * switches); it starts from the saved answer and is handed to the ViewModel as Markdown on save.
- * Leaving with unsaved changes (back arrow or system back) asks whether to save them.
+ * The answer being edited lives in a [RichTextState] (saved across configuration changes); it starts
+ * from the saved answer and is handed to the ViewModel as Markdown on save. Leaving with unsaved
+ * changes (back arrow, system back or bottom navigation) asks whether to save them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +111,7 @@ fun QuestionDetailScreen(
     state: QuestionDetailUiState,
     onAction: (QuestionDetailAction) -> Unit,
     onNavigateUp: () -> Unit,
+    leaveGuard: LeaveGuard,
     modifier: Modifier = Modifier,
 ) {
     val editor = rememberRichTextState()
@@ -112,37 +119,68 @@ fun QuestionDetailScreen(
     // Fill the editor once; later answer emissions (e.g. after saving) must not replace the draft.
     LaunchedEffect(state.isLoading) {
         if (!state.isLoading && !isEditorFilled) {
-            editor.setMarkdown(state.answer)
+            editor.setAnswerMarkdown(state.answer)
             isEditorFilled = true
         }
     }
-    val savedMarkdown = remember(state.answer) { normalizeAnswerMarkdown(state.answer) }
     // annotatedString changes with every text or formatting edit, so this re-exports only then.
-    val draftMarkdown = remember(editor.annotatedString) { editor.toMarkdown() }
-    val hasUnsavedChanges = isEditorFilled && draftMarkdown != savedMarkdown
+    val draftMarkdown = remember(editor.annotatedString) { normalizeAnswerMarkdown(editor.toAnswerMarkdown()) }
+    val hasUnsavedChanges = remember(draftMarkdown, state.answer, state.isLoading, isEditorFilled) {
+        isEditorFilled && state.hasUnsavedChanges(draftMarkdown)
+    }
 
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+    // Where the bottom navigation wants to go once the user has decided. Without it, deciding closes this
+    // screen. It is lost on configuration changes, so then the screen closes instead of switching tabs.
+    var afterLeaving by remember { mutableStateOf<(() -> Unit)?>(null) }
     val requestLeave = { if (hasUnsavedChanges) showLeaveDialog = true else onNavigateUp() }
+    // A tab switch keeps this screen on the tab's back stack, the same as without unsaved changes.
+    val leave = {
+        val proceed = afterLeaving
+        afterLeaving = null
+        if (proceed != null) proceed() else onNavigateUp()
+    }
+    DisposableEffect(leaveGuard, hasUnsavedChanges) {
+        val interceptor: (() -> Unit) -> Unit = { proceed ->
+            afterLeaving = proceed
+            showLeaveDialog = true
+        }
+        if (hasUnsavedChanges) leaveGuard.intercept(interceptor)
+        onDispose { leaveGuard.release(interceptor) }
+    }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = hasUnsavedChanges,
-        onBackCompleted = { showLeaveDialog = true },
+        onBackCompleted = {
+            afterLeaving = null
+            showLeaveDialog = true
+        },
     )
     LaunchedEffect(state.closeScreen) {
-        if (state.closeScreen) onNavigateUp()
+        if (state.closeScreen) {
+            // After a tab switch this screen comes back with the same ViewModel, and must not close again.
+            onAction(QuestionDetailAction.CloseScreenHandled)
+            leave()
+        }
     }
 
     if (showLeaveDialog) {
         LeaveDialog(
+            canDiscard = !state.isSaving,
             onSave = {
                 showLeaveDialog = false
                 onAction(QuestionDetailAction.SaveAnswer(draftMarkdown, leaveAfterwards = true))
             },
             onDiscard = {
                 showLeaveDialog = false
-                onNavigateUp()
+                // Returning to this screen after a tab switch restores the editor, so drop the draft there.
+                editor.setAnswerMarkdown(state.answer)
+                leave()
             },
-            onCancel = { showLeaveDialog = false },
+            onCancel = {
+                showLeaveDialog = false
+                afterLeaving = null
+            },
         )
     }
 
@@ -152,7 +190,12 @@ fun QuestionDetailScreen(
             TopAppBar(
                 title = { Text(stringResource(Res.string.question_detail_title, state.questionNumber)) },
                 navigationIcon = {
-                    IconButton(onClick = requestLeave) {
+                    IconButton(
+                        onClick = {
+                            afterLeaving = null
+                            requestLeave()
+                        },
+                    ) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_arrow_back),
                             contentDescription = stringResource(Res.string.navigation_back),
@@ -165,6 +208,9 @@ fun QuestionDetailScreen(
         val question = state.question
         when {
             state.isLoading -> CenteredBox(Modifier.padding(innerPadding)) { CircularProgressIndicator() }
+            question == null && state.loadFailed -> CenteredBox(Modifier.padding(innerPadding)) {
+                Text(stringResource(Res.string.question_detail_load_error))
+            }
             question == null -> CenteredBox(Modifier.padding(innerPadding)) {
                 Text(stringResource(Res.string.question_detail_not_found, state.questionNumber))
             }
@@ -242,14 +288,18 @@ private fun AnswerEditor(
                 Text(stringResource(Res.string.answer_save))
             }
         }
-        if (state.saveError != null) {
-            Text(
-                text = stringResource(Res.string.answer_save_error, state.saveError),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
+        if (state.saveFailed) ErrorText(stringResource(Res.string.answer_save_error))
+        if (state.loadFailed) ErrorText(stringResource(Res.string.question_detail_load_error))
     }
+}
+
+@Composable
+private fun ErrorText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
 }
 
 /** The formatting that survives as Markdown: bold, italic, bullet and numbered lists. */
@@ -299,7 +349,7 @@ private fun FormatToggle(icon: DrawableResource, label: StringResource, checked:
 }
 
 @Composable
-private fun LeaveDialog(onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
+private fun LeaveDialog(canDiscard: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(Res.string.answer_leave_title)) },
@@ -310,7 +360,8 @@ private fun LeaveDialog(onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () 
         dismissButton = {
             Row {
                 TextButton(onClick = onCancel) { Text(stringResource(Res.string.answer_leave_cancel)) }
-                TextButton(onClick = onDiscard) { Text(stringResource(Res.string.answer_leave_discard)) }
+                // A save still running can't be taken back, so there's nothing to discard until it is done.
+                TextButton(onClick = onDiscard, enabled = canDiscard) { Text(stringResource(Res.string.answer_leave_discard)) }
             }
         },
     )
