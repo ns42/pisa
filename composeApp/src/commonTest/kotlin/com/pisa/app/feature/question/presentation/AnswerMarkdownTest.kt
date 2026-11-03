@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 class AnswerMarkdownTest {
 
     @Test
-    fun `keeps bold, italic and plain text`() {
+    fun `keeps bold and italic and plain text`() {
         val markdown = "Der **Fliegenpilz** ist *giftig*."
 
         assertEquals(markdown, normalizeAnswerMarkdown(markdown))

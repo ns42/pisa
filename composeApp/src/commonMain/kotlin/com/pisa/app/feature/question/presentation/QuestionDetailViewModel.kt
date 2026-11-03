@@ -3,7 +3,6 @@ package com.pisa.app.feature.question.presentation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.pisa.app.feature.question.domain.usecase.ObserveAnswerUseCase
 import com.pisa.app.feature.question.domain.usecase.ObserveQuestionUseCase
 import com.pisa.app.feature.question.domain.usecase.SaveAnswerUseCase
@@ -28,7 +27,8 @@ class QuestionDetailViewModel(
     private val saveAnswer: SaveAnswerUseCase,
 ) : ViewModel() {
 
-    private val questionNumber: Int = savedStateHandle.toRoute<QuestionDetailRoute>().number
+    // Read directly because toRoute() needs an android.os.Bundle, which plain JVM unit tests don't have.
+    private val questionNumber: Int = checkNotNull(savedStateHandle[QuestionDetailRoute::number.name])
 
     private val _uiState = MutableStateFlow(QuestionDetailUiState(questionNumber = questionNumber))
     val uiState: StateFlow<QuestionDetailUiState> = _uiState.asStateFlow()
