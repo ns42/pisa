@@ -4,8 +4,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
-import androidx.navigation.toRoute
-import com.pisa.app.feature.question.presentation.QuestionDetailScreen
+import com.pisa.app.feature.question.presentation.QuestionDetailRoot
 import com.pisa.app.feature.question.presentation.QuestionListRoot
 import kotlinx.serialization.Serializable
 
@@ -38,9 +37,9 @@ fun NavGraphBuilder.questionGraph(
         composable<QuestionListRoute> {
             QuestionListRoot(onOpenQuestion = onOpenQuestion)
         }
-        composable<QuestionDetailRoute> { backStackEntry ->
-            val route = backStackEntry.toRoute<QuestionDetailRoute>()
-            QuestionDetailScreen(number = route.number, onNavigateUp = onNavigateUp)
+        // QuestionDetailViewModel reads the route (the question number) from its SavedStateHandle.
+        composable<QuestionDetailRoute> {
+            QuestionDetailRoot(onNavigateUp = onNavigateUp)
         }
     }
 }
