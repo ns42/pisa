@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.composeHotReload)
-    alias(libs.plugins.androidApplication)
+    alias(libs.plugins.androidKotlinMultiplatformLibrary)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.buildKonfig)
     alias(libs.plugins.ksp)
@@ -23,11 +23,22 @@ kotlin {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
-    // ---------- Android ----------
-    androidTarget {
+    // ---------- Android (shared code only; the app itself is the :androidApp module) ----------
+    android {
+        namespace = "com.pisa.app.shared"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
+
+        // Compose resources (Res) are packaged as Android resources.
+        androidResources {
+            enable = true
+        }
+
+        withHostTestBuilder {}
     }
 
     // ---------- iOS ----------
@@ -113,14 +124,13 @@ kotlin {
         }
 
         androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
             implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqlite.bundled)
         }
 
-        // androidUnitTest runs on the JVM -> MockK is usable here (not in commonTest).
-        getByName("androidUnitTest") {
+        // androidHostTest runs on the JVM -> MockK is usable here (not in commonTest).
+        getByName("androidHostTest") {
             dependencies {
                 implementation(libs.mockk)
                 implementation(libs.kotlinx.coroutines.test)
@@ -194,30 +204,6 @@ buildkonfig {
     }
 }
 
-android {
-    namespace = "com.pisa.app"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
-
-    defaultConfig {
-        applicationId = "com.pisa.app"
-        minSdk = libs.versions.android.minSdk.get().toInt()
-        targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
-    }
-
-    buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-        }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
-}
-
 compose.desktop {
     application {
         mainClass = "com.pisa.app.MainKt"
@@ -234,7 +220,4 @@ dependencies {
     // Room code generation, once per target.
     listOf("kspAndroid", "kspIosArm64", "kspIosSimulatorArm64", "kspDesktop", "kspWasmJs")
         .forEach { add(it, libs.room.compiler) }
-
-    // Compose tooling (Preview/Inspector) is Android-only and debug-only.
-    debugImplementation(libs.compose.ui.tooling)
 }
