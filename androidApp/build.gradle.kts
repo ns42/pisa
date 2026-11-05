@@ -26,13 +26,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    // :composeApp (an Android KMP library) has no lint task of its own, so its code is checked from here.
+    lint {
+        checkDependencies = true
+    }
 }
 
 dependencies {
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
-    implementation(libs.compose.runtime)
-    implementation(libs.koin.core)
 
     // Compose tooling (Preview/Inspector) is Android-only and debug-only.
     debugImplementation(libs.compose.ui.tooling)

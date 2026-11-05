@@ -1,6 +1,6 @@
 [versions]
 # --- Build tooling ---
-agp = "9.5.0"
+agp = "9.5.1"
 kotlin = "2.4.21"
 ksp = "2.3.13"
 compose-multiplatform = "1.12.2"
@@ -34,7 +34,7 @@ richEditor = "1.2.1"
 # --- DI ---
 koin = "4.2.2"
 # Kotlin compiler plugin generating Koin definitions from annotations; must support the Kotlin version above.
-koin-compiler = "1.2.1"
+koin-compiler = "1.2.3"
 
 # --- Lifecycle / Navigation (JetBrains multiplatform fork) ---
 androidx-lifecycle = "2.11.0"
@@ -43,7 +43,6 @@ navigationevent-compose = "1.1.0"
 
 # --- Testing ---
 turbine = "1.2.1"
-mockk = "1.14.11"
 
 [libraries]
 # Compose Multiplatform
@@ -101,11 +100,11 @@ androidx-navigation-compose = { module = "org.jetbrains.androidx.navigation:navi
 
 # Testing
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
-mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 androidKotlinMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+androidLint = { id = "com.android.lint", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

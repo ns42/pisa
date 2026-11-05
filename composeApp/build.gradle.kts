@@ -10,6 +10,8 @@ plugins {
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
+    // The Android KMP library plugin doesn't lint androidMain/commonMain by itself.
+    alias(libs.plugins.androidLint)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.buildKonfig)
     alias(libs.plugins.ksp)
@@ -33,7 +35,7 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_11)
         }
 
-        // Compose resources (Res) are packaged as Android resources.
+        // Lets the Compose resources (Res) reach the app; they end up as assets/composeResources/ in the APK.
         androidResources {
             enable = true
         }
@@ -75,7 +77,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             // Compose Multiplatform
-            implementation(libs.compose.runtime)
+            // api: App() and the Koin setup it takes are the entry points :androidApp builds on.
+            api(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
@@ -94,7 +97,7 @@ kotlin {
             implementation(libs.ktor.client.logging)
 
             // Koin
-            implementation(libs.koin.core)
+            api(libs.koin.core)
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
             implementation(libs.koin.annotations)
@@ -127,14 +130,6 @@ kotlin {
             implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqlite.bundled)
-        }
-
-        // androidHostTest runs on the JVM -> MockK is usable here (not in commonTest).
-        getByName("androidHostTest") {
-            dependencies {
-                implementation(libs.mockk)
-                implementation(libs.kotlinx.coroutines.test)
-            }
         }
 
         iosMain.dependencies {
@@ -220,4 +215,7 @@ dependencies {
     // Room code generation, once per target.
     listOf("kspAndroid", "kspIosArm64", "kspIosSimulatorArm64", "kspDesktop", "kspWasmJs")
         .forEach { add(it, libs.room.compiler) }
+
+    // Renders @Preview of the shared UI in Android Studio; the library plugin has no debug variant.
+    "androidRuntimeClasspath"(libs.compose.ui.tooling)
 }
