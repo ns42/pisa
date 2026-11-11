@@ -19,8 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -251,13 +249,7 @@ private fun CenteredBox(modifier: Modifier = Modifier, content: @Composable () -
 private fun QuestionText(question: QuestionUiModel) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    text = stringResource(Res.string.question_detail_points, question.points),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
+            PointsChip(text = stringResource(Res.string.question_detail_points, question.points))
             Text(text = question.text, style = MaterialTheme.typography.titleLarge)
         }
     }
@@ -272,48 +264,37 @@ private fun AnswerEditor(
     onSave: () -> Unit,
 ) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
-        AnswerEditorContent(editor = editor, state = state, hasUnsavedChanges = hasUnsavedChanges, onSave = onSave)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AnswerEditorContent(
-    editor: RichTextState,
-    state: QuestionDetailUiState,
-    hasUnsavedChanges: Boolean,
-    onSave: () -> Unit,
-) {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FormattingToolbar(editor = editor)
-        OutlinedRichTextEditor(
-            state = editor,
-            label = { Text(stringResource(Res.string.answer_label)) },
-            minLines = 6,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val status = when {
-                hasUnsavedChanges -> stringResource(Res.string.answer_unsaved)
-                !state.isAnswerSynced -> stringResource(Res.string.answer_not_synced)
-                else -> null
-            }
-            Text(
-                text = status.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FormattingToolbar(editor = editor)
+            OutlinedRichTextEditor(
+                state = editor,
+                label = { Text(stringResource(Res.string.answer_label)) },
+                minLines = 6,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = onSave, enabled = hasUnsavedChanges && !state.isSaving) {
-                Text(stringResource(Res.string.answer_save))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val status = when {
+                    hasUnsavedChanges -> stringResource(Res.string.answer_unsaved)
+                    !state.isAnswerSynced -> stringResource(Res.string.answer_not_synced)
+                    else -> null
+                }
+                Text(
+                    text = status.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = onSave, enabled = hasUnsavedChanges && !state.isSaving) {
+                    Text(stringResource(Res.string.answer_save))
+                }
             }
+            if (state.saveFailed) ErrorText(stringResource(Res.string.answer_save_error))
+            if (state.loadFailed) ErrorText(stringResource(Res.string.question_detail_load_error))
         }
-        if (state.saveFailed) ErrorText(stringResource(Res.string.answer_save_error))
-        if (state.loadFailed) ErrorText(stringResource(Res.string.question_detail_load_error))
     }
 }
 

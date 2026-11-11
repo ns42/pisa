@@ -1,27 +1,31 @@
 package com.pisa.app.core.designsystem.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.pisa.app.core.designsystem.theme.PisaBrand
 import com.pisa.app.core.designsystem.theme.PisaGlass
 import com.pisa.app.core.designsystem.theme.darken
@@ -31,9 +35,11 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The backdrop that glass surfaces blur. Provided by [GlassBackground]; null outside of it, where
@@ -58,6 +64,16 @@ private data class Blob(
 )
 
 private const val CYCLE_MILLIS = 60_000
+private const val TWO_PI = 2 * PI.toFloat()
+
+/**
+ * Time between animation steps. The discs move a few pixels per second under a 90dp blur, so 20 steps
+ * a second look smooth while redrawing the blur and every glass surface a third as often as at 60 fps.
+ */
+private val Step = 50.milliseconds
+
+/** How much the disc colors are darkened, so they glow against the dark backdrop instead of glaring. */
+private const val BLOB_DARKENING = 0.5f
 
 /** Blurs the discs into soft glowing clouds. */
 private val BlobBlur = HazeBlurStyle {
@@ -68,9 +84,10 @@ private val BlobBlur = HazeBlurStyle {
 /**
  * Screen background for the glass design: heavily blurred colored discs slowly drifting over a dark
  * backdrop, behind [content]. Glass surfaces ([GlassCard], the navigation bar) refract them via
- * [LocalGlassBackdrop].
+ * [LocalGlassBackdrop]. [content] gets `onBackground` as its content color, so plain text is readable.
  *
- * The animation is only read while drawing, so it redraws the canvas but never recomposes [content].
+ * The animation runs only while the app is resumed, and it is only read while drawing: it redraws
+ * the discs but never recomposes [content].
  */
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
@@ -84,44 +101,70 @@ fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
             Blob(PisaBrand, colorScheme.secondary, Offset(0.70f, 0.62f), 0.30f, Offset(0.20f, 0.06f), 2, 2.6f),
             Blob(colorScheme.primary, colorScheme.tertiaryContainer, Offset(0.25f, 0.88f), 0.36f, Offset(0.08f, 0.04f), -2, 4.1f),
             Blob(colorScheme.tertiary, colorScheme.primaryContainer, Offset(0.92f, 0.92f), 0.33f, Offset(0.05f, 0.05f), 1, 5.3f),
-        )
+        ).map { it.copy(light = it.light.darken(BLOB_DARKENING), deep = it.deep.darken(BLOB_DARKENING)) }
     }
-    val time by rememberInfiniteTransition(label = "glassBackground").animateFloat(
-        initialValue = 0f,
-        targetValue = 2 * PI.toFloat(),
-        animationSpec = infiniteRepeatable(tween(durationMillis = CYCLE_MILLIS, easing = LinearEasing)),
-        label = "blobTime",
-    )
+    val time = rememberBlobTime()
 
     Box(modifier = modifier.fillMaxSize().background(glass.background)) {
         // Only the (blurred) discs are the glass source; the content on top is a sibling, so glass
         // never picks up itself.
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(backdrop)
-                .hazeBlur(input = HazeInput.Content, style = BlobBlur),
+                .hazeBlur(input = HazeInput.Content, style = BlobBlur)
+                .drawWithCache {
+                    // Built once per size: each gradient is laid out around the origin and moved with the disc.
+                    val radii = blobs.map { it.radius * size.minDimension }
+                    val brushes = blobs.mapIndexed { index, blob ->
+                        val radius = radii[index]
+                        Brush.linearGradient(
+                            colors = listOf(blob.light, blob.deep),
+                            start = Offset(-radius, -radius),
+                            end = Offset(radius, radius),
+                        )
+                    }
+                    onDrawBehind {
+                        val t = time.floatValue
+                        blobs.forEachIndexed { index, blob ->
+                            val angle = blob.laps * t + blob.phase
+                            translate(
+                                left = (blob.center.x + blob.orbit.x * sin(angle)) * size.width,
+                                top = (blob.center.y + blob.orbit.y * cos(angle)) * size.height,
+                            ) {
+                                drawCircle(brush = brushes[index], radius = radii[index], center = Offset.Zero)
+                            }
+                        }
+                    }
+                },
+        )
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides backdrop,
+            LocalContentColor provides colorScheme.onBackground,
         ) {
-            blobs.forEach { blob ->
-                val angle = blob.laps * time + blob.phase
-                val center = Offset(
-                    x = (blob.center.x + blob.orbit.x * sin(angle)) * size.width,
-                    y = (blob.center.y + blob.orbit.y * cos(angle)) * size.height,
-                )
-                val radius = blob.radius * size.minDimension
-                drawCircle(
-                    brush = Brush.linearGradient(
-                        colors = listOf(blob.light.darken(), blob.deep.darken()),
-                        start = Offset(center.x - radius, center.y - radius),
-                        end = Offset(center.x + radius, center.y + radius),
-                    ),
-                    radius = radius,
-                    center = center,
-                )
-            }
-        }
-        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             content()
         }
     }
+}
+
+/**
+ * Animation time in radians (0 until 2π per [CYCLE_MILLIS]), advanced every [Step] while the
+ * app is resumed. Paused in the background, it continues where it stopped.
+ */
+@Composable
+private fun rememberBlobTime(): MutableFloatState {
+    val time = remember { mutableFloatStateOf(0f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var last = withFrameMillis { it }
+            while (true) {
+                delay(Step)
+                val now = withFrameMillis { it }
+                time.floatValue = (time.floatValue + (now - last) * TWO_PI / CYCLE_MILLIS) % TWO_PI
+                last = now
+            }
+        }
+    }
+    return time
 }

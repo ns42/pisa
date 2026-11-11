@@ -12,9 +12,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.pisa.app.core.designsystem.component.glass
 import androidx.navigation.NavDestination
@@ -83,7 +83,7 @@ private fun AppNavigationBar(
     val itemColors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)
     NavigationBar(
         // Edge-to-edge glass bar, so no rounded corners.
-        modifier = Modifier.glass(RoundedCornerShape(0.dp)),
+        modifier = Modifier.glass(RectangleShape),
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
     ) {
