@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import com.pisa.app.core.designsystem.component.FastScrollbar
 import com.pisa.app.core.designsystem.component.GlassBackground
 import com.pisa.app.core.designsystem.component.GlassCard
 import com.pisa.app.core.designsystem.component.glassTopAppBarColors
@@ -107,20 +109,29 @@ fun QuestionListScreen(
 
 @Composable
 private fun QuestionList(questions: LazyPagingItems<QuestionUiModel>, onOpenQuestion: (number: Int) -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(count = questions.itemCount, key = questions.itemKey { it.number }) { index ->
-            // Null while the page holding this item is still loading: keep its place with an empty card.
-            val question = questions[index]
-            if (question != null) {
-                QuestionItem(question = question, onClick = { onOpenQuestion(question.number) })
-            } else {
-                QuestionItemPlaceholder()
+    val lazyListState = rememberLazyListState()
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(count = questions.itemCount, key = questions.itemKey { it.number }) { index ->
+                // Null while the page holding this item is still loading: keep its place with an empty card.
+                val question = questions[index]
+                if (question != null) {
+                    QuestionItem(question = question, onClick = { onOpenQuestion(question.number) })
+                } else {
+                    QuestionItemPlaceholder()
+                }
             }
         }
+        FastScrollbar(
+            state = lazyListState,
+            totalItemsCount = questions.itemCount,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
     }
 }
 
