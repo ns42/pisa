@@ -31,6 +31,9 @@ kotlinx-browser = "0.5.0"
 # --- Rich text (WYSIWYG answers, stored as Markdown); 1.2.1 is built for Compose 1.12 ---
 richEditor = "1.2.1"
 
+# --- Glass surfaces and blur for the glass design (all targets) ---
+haze = "2.1.0"
+
 # --- DI ---
 koin = "4.2.2"
 # Kotlin compiler plugin generating Koin definitions from annotations; must support the Kotlin version above.
@@ -54,6 +57,9 @@ compose-ui-tooling-preview = { module = "org.jetbrains.compose.components:compon
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
 richEditor-compose = { module = "com.mohamedrejeb.richeditor:richeditor-compose", version.ref = "richEditor" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
+haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
 
 # Kotlin / Coroutines / Serialization
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }

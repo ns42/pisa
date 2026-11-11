@@ -19,6 +19,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -33,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +47,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
+import com.pisa.app.core.designsystem.component.GlassCard
+import com.pisa.app.core.designsystem.component.glassTopAppBarColors
 import com.pisa.app.core.navigation.LeaveGuard
 import com.pisa.app.resources.Res
 import com.pisa.app.resources.answer_format_bold
@@ -186,9 +191,11 @@ fun QuestionDetailScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.question_detail_title, state.questionNumber)) },
+                colors = glassTopAppBarColors(),
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -242,13 +249,17 @@ private fun CenteredBox(modifier: Modifier = Modifier, content: @Composable () -
 
 @Composable
 private fun QuestionText(question: QuestionUiModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = stringResource(Res.string.question_detail_points, question.points),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(text = question.text, style = MaterialTheme.typography.titleMedium)
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(
+                    text = stringResource(Res.string.question_detail_points, question.points),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            Text(text = question.text, style = MaterialTheme.typography.titleLarge)
+        }
     }
 }
 
@@ -260,7 +271,20 @@ private fun AnswerEditor(
     hasUnsavedChanges: Boolean,
     onSave: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        AnswerEditorContent(editor = editor, state = state, hasUnsavedChanges = hasUnsavedChanges, onSave = onSave)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnswerEditorContent(
+    editor: RichTextState,
+    state: QuestionDetailUiState,
+    hasUnsavedChanges: Boolean,
+    onSave: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FormattingToolbar(editor = editor)
         OutlinedRichTextEditor(
             state = editor,
