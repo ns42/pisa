@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,13 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import com.pisa.app.core.designsystem.component.GlassBackground
 import com.pisa.app.core.designsystem.component.GlassCard
 import com.pisa.app.core.designsystem.component.glassTopAppBarColors
+import com.pisa.app.core.designsystem.theme.PisaTheme
 import com.pisa.app.resources.Res
 import com.pisa.app.resources.question_list_empty
 import com.pisa.app.resources.question_list_points
@@ -124,31 +127,71 @@ private fun QuestionList(questions: LazyPagingItems<QuestionUiModel>, onOpenQues
 @Composable
 private fun QuestionItem(question: QuestionUiModel, onClick: () -> Unit, modifier: Modifier = Modifier) {
     GlassCard(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NumberBadge(number = question.number)
-            Text(text = question.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            PointsChip(text = stringResource(Res.string.question_list_points, question.points))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            NumberBadge(
+                number = question.number,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, end = 16.dp, bottom = 16.dp, start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PointsChip(text = stringResource(Res.string.question_list_points, question.points))
+                }
+                Text(text = question.text, style = MaterialTheme.typography.bodyLarge)
+            }
         }
     }
 }
 
-/** Empty card with the height of a typical [QuestionItem], shown while its page loads. */
+/** A short and a long question on the glass background, as they appear in the list. */
+@Preview(widthDp = 400, heightDp = 360)
 @Composable
-private fun QuestionItemPlaceholder() {
-    GlassCard(modifier = Modifier.fillMaxWidth().height(88.dp)) {}
+private fun QuestionItemPreview() {
+    PisaTheme {
+        GlassBackground {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuestionItem(
+                    question = QuestionUiModel(number = 1, text = "Was ist ein Myzel?", points = 2),
+                    onClick = {},
+                )
+                QuestionItem(
+                    question = QuestionUiModel(
+                        number = 12,
+                        text = "Nennen Sie jeweils eine Pilzart mit deutlich erkennbaren Resten einer " +
+                            "Gesamthülle, Teilhülle, Gesamt- und Teilhülle sowie eine Art ohne Hüllreste.",
+                        points = 4,
+                    ),
+                    onClick = {},
+                )
+            }
+        }
+    }
 }
 
-/** The question number on a primary-to-tertiary gradient circle. */
+/** Empty card with the height of a typical [QuestionItem] (header and two lines), shown while its page loads. */
 @Composable
-private fun NumberBadge(number: Int) {
+private fun QuestionItemPlaceholder() {
+    GlassCard(modifier = Modifier.fillMaxWidth().height(136.dp)) {}
+}
+
+/** The question number on a primary-to-tertiary gradient badge attached directly to the top-left corner. */
+@Composable
+private fun NumberBadge(number: Int, modifier: Modifier = Modifier) {
     val colorScheme = MaterialTheme.colorScheme
-    val gradient = remember(colorScheme) { Brush.linearGradient(listOf(colorScheme.primary, colorScheme.tertiary)) }
+    val gradient = remember(colorScheme) { Brush.linearGradient(listOf(colorScheme.primary.copy(alpha = .5f), colorScheme.tertiary.copy(alpha = .5f))) }
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 0.dp, bottomEnd = 16.dp, bottomStart = 0.dp)
     Box(
-        modifier = Modifier.size(40.dp).background(gradient, CircleShape),
+        modifier = modifier
+            .background(gradient, shape)
+            .size(44.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text = number.toString(), style = MaterialTheme.typography.titleMedium, color = colorScheme.onPrimary)

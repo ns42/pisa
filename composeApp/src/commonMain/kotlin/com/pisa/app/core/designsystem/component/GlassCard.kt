@@ -2,6 +2,7 @@ package com.pisa.app.core.designsystem.component
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -13,12 +14,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -36,9 +39,11 @@ private val NoCorners = RoundedCornerShape(0.dp)
  * Card made of Haze glass over [GlassBackground]: blur, milky tint, specular highlight and edge
  * lighting all come from [hazeGlass]. Clickable when [onClick] is set.
  *
- * Hover and press feedback is drawn by the glass itself across the whole shape, so there is no
- * Material ripple or state layer (it would be drawn inside the glass and look misplaced). Keyboard
- * focus additionally gets a primary-colored outline, which works with or without a backdrop.
+ * The card has a thin edge, bright at the top-left and faint at the bottom-right. Clickable cards get
+ * a Material ripple (with hover and focus state layers), and on keyboard focus the edge becomes a
+ * primary-colored outline. All of these sit *outside* the glass in the modifier chain, so they are
+ * drawn on top of the finished glass and clipped to [shape]. Drawn inside the glass they would be bent by
+ * its refraction and look misplaced. The glass additionally lights up via the shared interactions.
  */
 @Composable
 fun GlassCard(
@@ -49,18 +54,30 @@ fun GlassCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val isClickable = onClick != null
+    // The clickable itself shows nothing; the ripple is attached above the glass (see KDoc).
     val clickModifier = if (onClick != null) {
         Modifier.clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
     } else {
         Modifier
     }
-    val focusModifier = if (isFocused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
+    val rippleModifier = if (isClickable) Modifier.indication(interactionSource, ripple()) else Modifier
+    val glassColors = PisaGlass.colors
+    val edge = remember(glassColors) {
+        Brush.linearGradient(listOf(glassColors.borderHighlight, glassColors.borderShade))
+    }
+    val borderModifier = if (isFocused) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+    } else {
+        Modifier.border(1.dp, edge, shape)
+    }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(
             modifier = modifier
-                .glass(shape, interactionSource.takeIf { onClick != null })
-                .then(focusModifier)
                 .clip(shape)
+                .then(rippleModifier)
+                .then(borderModifier)
+                .glass(shape, interactionSource.takeIf { isClickable })
                 .then(clickModifier),
             content = content,
         )

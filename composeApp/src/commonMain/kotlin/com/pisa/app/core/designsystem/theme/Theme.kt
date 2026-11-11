@@ -14,16 +14,24 @@ data class GlassColors(
     val background: Color,
     /** Milky tint of the Haze glass. */
     val tint: Color,
+    /** Edge at the top-left of a glass card, where the light catches it. */
+    val borderHighlight: Color,
+    /** Fainter edge at the bottom-right. */
+    val borderShade: Color,
 )
 
 private val DarkGlassColors = GlassColors(
     background = Color(0xFF070906),
     tint = Color.White.copy(alpha = 0.17f),
+    borderHighlight = Color.White.copy(alpha = 0.15f),
+    borderShade = Color.White.copy(alpha = 0.06f),
 )
 
 private val LightGlassColors = GlassColors(
     background = PisaLightColorScheme.surfaceContainerHighest,
     tint = Color.White.copy(alpha = 0.45f),
+    borderHighlight = Color.White.copy(alpha = 0.9f),
+    borderShade = Color.White.copy(alpha = 0.25f),
 )
 
 val LocalGlassColors = staticCompositionLocalOf { DarkGlassColors }
