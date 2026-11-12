@@ -17,15 +17,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,11 +47,19 @@ import com.pisa.app.core.designsystem.component.GlassCard
 import com.pisa.app.core.designsystem.component.glassTopAppBarColors
 import com.pisa.app.core.designsystem.theme.PisaTheme
 import com.pisa.app.resources.Res
+import com.pisa.app.resources.ic_arrow_back
+import com.pisa.app.resources.ic_close
+import com.pisa.app.resources.ic_search
 import com.pisa.app.resources.question_list_empty
 import com.pisa.app.resources.question_list_points
 import com.pisa.app.resources.question_list_retry
+import com.pisa.app.resources.question_list_search_action
+import com.pisa.app.resources.question_list_search_clear
+import com.pisa.app.resources.question_list_search_close
+import com.pisa.app.resources.question_list_search_hint
 import com.pisa.app.resources.question_list_sync_error
 import com.pisa.app.resources.question_list_title
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -89,7 +104,7 @@ fun QuestionListScreen(
         modifier = modifier,
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(title = { Text(stringResource(Res.string.question_list_title)) }, colors = glassTopAppBarColors())
+            QuestionListTopBar(state = state, onAction = onAction)
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
@@ -104,6 +119,76 @@ fun QuestionListScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuestionListTopBar(
+    state: QuestionListUiState,
+    onAction: (QuestionListAction) -> Unit,
+) {
+    if (state.isSearchActive) {
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+        }
+        TopAppBar(
+            title = {
+                TextField(
+                    value = state.searchQuery,
+                    onValueChange = { onAction(QuestionListAction.UpdateSearchQuery(it)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(Res.string.question_list_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                )
+            },
+            navigationIcon = {
+                IconButton(onClick = { onAction(QuestionListAction.SetSearchActive(false)) }) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_arrow_back),
+                        contentDescription = stringResource(Res.string.question_list_search_close),
+                    )
+                }
+            },
+            actions = {
+                if (state.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onAction(QuestionListAction.UpdateSearchQuery("")) }) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_close),
+                            contentDescription = stringResource(Res.string.question_list_search_clear),
+                        )
+                    }
+                }
+            },
+            colors = glassTopAppBarColors(),
+        )
+    } else {
+        TopAppBar(
+            title = { Text(stringResource(Res.string.question_list_title)) },
+            actions = {
+                IconButton(onClick = { onAction(QuestionListAction.SetSearchActive(true)) }) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_search),
+                        contentDescription = stringResource(Res.string.question_list_search_action),
+                    )
+                }
+            },
+            colors = glassTopAppBarColors(),
+        )
     }
 }
 

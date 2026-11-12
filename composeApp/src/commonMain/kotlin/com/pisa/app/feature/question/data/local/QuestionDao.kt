@@ -20,6 +20,14 @@ abstract class QuestionDao {
     @Query("SELECT * FROM question ORDER BY number")
     abstract fun pagingSource(): PagingSource<Int, QuestionDto>
 
+    /** Pages over questions matching [query] by number or text, ordered by number. */
+    @Query("""
+        SELECT * FROM question 
+        WHERE :query = '' OR CAST(number AS TEXT) LIKE '%' || :query || '%' OR text LIKE '%' || :query || '%'
+        ORDER BY number
+    """)
+    abstract fun pagingSource(query: String): PagingSource<Int, QuestionDto>
+
     @Query("SELECT * FROM question WHERE number = :number")
     abstract fun observe(number: Int): Flow<QuestionDto?>
 

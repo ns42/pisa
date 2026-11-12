@@ -145,4 +145,29 @@ class QuestionListViewModelTest {
             snapshot,
         )
     }
+
+    @Test
+    fun `filters paged questions when search query changes`() = runTest(testDispatcher) {
+        // Given
+        val repository = FakeQuestionRepository(
+            initial = listOf(
+                Question(number = 1, text = "Erste Frage", points = 3),
+                Question(number = 2, text = "Zweite Frage", points = 5),
+            ),
+        )
+        val viewModel = viewModel(repository)
+
+        // When
+        viewModel.onAction(QuestionListAction.UpdateSearchQuery("Erste"))
+        advanceUntilIdle()
+        val snapshot = viewModel.questions.asSnapshot()
+
+        // Then
+        assertEquals(
+            listOf(
+                QuestionUiModel(number = 1, text = "Erste Frage", points = 3),
+            ),
+            snapshot,
+        )
+    }
 }

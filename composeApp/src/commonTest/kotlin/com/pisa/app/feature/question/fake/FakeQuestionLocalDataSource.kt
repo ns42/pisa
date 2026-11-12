@@ -23,8 +23,18 @@ class FakeQuestionLocalDataSource(
     override fun observeQuestion(number: Int): Flow<QuestionDto?> =
         questions.map { dtos -> dtos.firstOrNull { it.number == number } }
 
-    override fun questionsPagingSource(): PagingSource<Int, QuestionDto> =
-        questions.value.sortedBy { it.number }.asPagingSourceFactory().invoke()
+    override fun questionsPagingSource(query: String): PagingSource<Int, QuestionDto> {
+        val filtered = if (query.isBlank()) {
+            questions.value
+        } else {
+            val trimmed = query.trim()
+            questions.value.filter {
+                it.number.toString().contains(trimmed, ignoreCase = true) ||
+                    it.text.contains(trimmed, ignoreCase = true)
+            }
+        }
+        return filtered.sortedBy { it.number }.asPagingSourceFactory().invoke()
+    }
 
     override suspend fun getCatalogVersion(): Int? = catalogVersion
 
