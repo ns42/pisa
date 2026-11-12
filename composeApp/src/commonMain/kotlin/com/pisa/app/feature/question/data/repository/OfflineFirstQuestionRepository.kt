@@ -33,7 +33,7 @@ class OfflineFirstQuestionRepository(
         local.observeQuestion(number).map { it?.toEntity() }
 
     override fun observePagedQuestions(query: QuestionSearchQuery): Flow<PagingData<Question>> =
-        Pager(PagingConfig(pageSize = PAGE_SIZE)) { local.questionsPagingSource(query.value) }
+        Pager(PagingConfig(pageSize = PAGE_SIZE)) { local.questionsPagingSource(query.trimmed) }
             .flow
             .map { page -> page.map { it.toEntity() } }
 

@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +50,8 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * A fast scrollbar handle displayed on the right edge of a list when scrolling.
  * Rendered as a round handle with up and down arrows.
- * Allows fast-scrolling by dragging the handle vertically.
+ * Allows fast-scrolling by dragging the handle vertically. Only the handle takes touches, so the list
+ * underneath stays tappable and scrollable while the scrollbar is shown.
  *
  * @param state the [LazyListState] of the scrollable list.
  * @param totalItemsCount total number of items in the list.
@@ -98,12 +100,31 @@ fun FastScrollbar(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
+    // Thumb top while dragging: the thumb follows the finger exactly and the list follows the thumb.
+    var dragTopPx by remember { mutableFloatStateOf(0f) }
 
     val thumbSizeDp = 36.dp
     val thumbSizePx = with(density) { thumbSizeDp.toPx() }
 
     val maxTopPx = (containerHeightPx - thumbSizePx).coerceAtLeast(0f)
-    val thumbTopPx = scrollFraction * maxTopPx
+    val thumbTopPx = if (isDragging) dragTopPx else scrollFraction * maxTopPx
+
+    // Read by the long-lived gesture handler without restarting it (which would cancel a drag).
+    val currentMaxTopPx by rememberUpdatedState(maxTopPx)
+    val currentThumbTopPx by rememberUpdatedState(thumbTopPx)
+    val currentTotalItemsCount by rememberUpdatedState(totalItemsCount)
+
+    // Inverse of the thumb position computed in scrollInfo, so thumb and finger stay together.
+    fun scrollToThumb(topPx: Float) {
+        val visibleItems = state.layoutInfo.visibleItemsInfo
+        val count = currentTotalItemsCount
+        if (count <= 0 || visibleItems.isEmpty()) return
+        val fraction = (topPx / currentMaxTopPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val exactIndex = fraction * (count - visibleItems.size).coerceAtLeast(1)
+        val index = exactIndex.toInt().coerceIn(0, count - 1)
+        val offset = ((exactIndex - index) * visibleItems.first().size).roundToInt()
+        scope.launch { state.scrollToItem(index, offset) }
+    }
 
     val colorScheme = MaterialTheme.colorScheme
     val handleGradient = remember(colorScheme) {
@@ -120,25 +141,7 @@ fun FastScrollbar(
             .fillMaxHeight()
             .width(44.dp)
             .alpha(alpha)
-            .onGloballyPositioned { containerHeightPx = it.size.height.toFloat() }
-            .pointerInput(totalItemsCount, containerHeightPx) {
-                detectVerticalDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        val targetFraction = (offset.y - thumbSizePx / 2f) / maxTopPx.coerceAtLeast(1f)
-                        val targetIndex = (targetFraction * (totalItemsCount - 1)).roundToInt().coerceIn(0, totalItemsCount - 1)
-                        scope.launch { state.scrollToItem(targetIndex) }
-                    },
-                    onDragEnd = { isDragging = false },
-                    onDragCancel = { isDragging = false },
-                    onVerticalDrag = { change, _ ->
-                        change.consume()
-                        val targetFraction = (change.position.y - thumbSizePx / 2f) / maxTopPx.coerceAtLeast(1f)
-                        val targetIndex = (targetFraction * (totalItemsCount - 1)).roundToInt().coerceIn(0, totalItemsCount - 1)
-                        scope.launch { state.scrollToItem(targetIndex) }
-                    },
-                )
-            },
+            .onGloballyPositioned { containerHeightPx = it.size.height.toFloat() },
         contentAlignment = Alignment.TopEnd,
     ) {
         Box(
@@ -146,7 +149,22 @@ fun FastScrollbar(
                 .padding(end = 4.dp)
                 .offset { IntOffset(0, thumbTopPx.roundToInt()) }
                 .size(thumbSizeDp)
-                .background(handleGradient, CircleShape),
+                .background(handleGradient, CircleShape)
+                .pointerInput(state) {
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            dragTopPx = currentThumbTopPx
+                            isDragging = true
+                        },
+                        onDragEnd = { isDragging = false },
+                        onDragCancel = { isDragging = false },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragTopPx = (dragTopPx + dragAmount).coerceIn(0f, currentMaxTopPx)
+                            scrollToThumb(dragTopPx)
+                        },
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
             UpDownArrowIcon(

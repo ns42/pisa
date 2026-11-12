@@ -28,7 +28,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -38,6 +41,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
@@ -57,6 +64,7 @@ import com.pisa.app.resources.question_list_search_action
 import com.pisa.app.resources.question_list_search_clear
 import com.pisa.app.resources.question_list_search_close
 import com.pisa.app.resources.question_list_search_hint
+import com.pisa.app.resources.question_list_search_no_results
 import com.pisa.app.resources.question_list_sync_error
 import com.pisa.app.resources.question_list_title
 import org.jetbrains.compose.resources.painterResource
@@ -100,6 +108,16 @@ fun QuestionListScreen(
     modifier: Modifier = Modifier,
 ) {
     val isEmpty = questions.itemCount == 0
+    // A filtered list says nothing about what is cached, so an empty result is "no hits", not "nothing stored".
+    val isFiltering = state.isSearchActive && state.searchQuery.isNotBlank()
+
+    // System back closes the search (and clears the filter) before it leaves the screen.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = state.isSearchActive,
+        onBackCompleted = { onAction(QuestionListAction.SetSearchActive(false)) },
+    )
+
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
@@ -109,6 +127,15 @@ fun QuestionListScreen(
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
             when {
+                isEmpty && isFiltering -> Column(modifier = Modifier.fillMaxSize()) {
+                    if (state.syncError != null) SyncError(reason = state.syncError, onAction = onAction)
+                    // While the filtered page loads, show nothing rather than a premature "no hits".
+                    if (questions.loadState.refresh !is LoadState.Loading) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(stringResource(Res.string.question_list_search_no_results, state.searchQuery.trim()))
+                        }
+                    }
+                }
                 // Nothing stored yet: initial import or initial failure.
                 isEmpty && state.syncError != null -> SyncError(reason = state.syncError, onAction = onAction)
                 isEmpty && state.isSyncing -> CircularProgressIndicator()
@@ -129,6 +156,13 @@ private fun QuestionListTopBar(
     onAction: (QuestionListAction) -> Unit,
 ) {
     if (state.isSearchActive) {
+        // The field owns its text so every keystroke shows up synchronously; the asynchronously
+        // collected ui state would lag behind and drop characters or move the cursor while typing.
+        var query by rememberSaveable { mutableStateOf(state.searchQuery) }
+        val updateQuery = { text: String ->
+            query = text
+            onAction(QuestionListAction.UpdateSearchQuery(text))
+        }
         val focusRequester = remember { FocusRequester() }
         LaunchedEffect(Unit) {
             focusRequester.requestFocus()
@@ -136,8 +170,8 @@ private fun QuestionListTopBar(
         TopAppBar(
             title = {
                 TextField(
-                    value = state.searchQuery,
-                    onValueChange = { onAction(QuestionListAction.UpdateSearchQuery(it)) },
+                    value = query,
+                    onValueChange = updateQuery,
                     placeholder = {
                         Text(
                             text = stringResource(Res.string.question_list_search_hint),
@@ -165,8 +199,8 @@ private fun QuestionListTopBar(
                 }
             },
             actions = {
-                if (state.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onAction(QuestionListAction.UpdateSearchQuery("")) }) {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { updateQuery("") }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_close),
                             contentDescription = stringResource(Res.string.question_list_search_clear),

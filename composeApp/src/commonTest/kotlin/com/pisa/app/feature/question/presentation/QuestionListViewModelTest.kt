@@ -3,15 +3,20 @@ package com.pisa.app.feature.question.presentation
 import androidx.paging.testing.asSnapshot
 import app.cash.turbine.test
 import com.pisa.app.feature.question.domain.entity.Question
+import com.pisa.app.feature.question.domain.entity.QuestionSearchQuery
 import com.pisa.app.feature.question.domain.usecase.GetPagedQuestionsUseCase
 import com.pisa.app.feature.question.domain.usecase.SyncQuestionsUseCase
 import com.pisa.app.feature.question.fake.FakeQuestionRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
@@ -169,5 +174,50 @@ class QuestionListViewModelTest {
             ),
             snapshot,
         )
+    }
+
+    @Test
+    fun `debounces typing and queries only the settled search text`() = runTest(testDispatcher) {
+        // Given
+        val repository = FakeQuestionRepository()
+        val viewModel = viewModel(repository)
+        // Unconfined: the collector starts at once and sees the initial query.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.questions.collect {} }
+        advanceUntilIdle()
+
+        // When
+        viewModel.onAction(QuestionListAction.UpdateSearchQuery("F"))
+        advanceTimeBy(QuestionListViewModel.SEARCH_DEBOUNCE / 2)
+        viewModel.onAction(QuestionListAction.UpdateSearchQuery("Fr"))
+        advanceTimeBy(QuestionListViewModel.SEARCH_DEBOUNCE / 2)
+        viewModel.onAction(QuestionListAction.UpdateSearchQuery("Fra"))
+        advanceTimeBy(QuestionListViewModel.SEARCH_DEBOUNCE)
+        runCurrent()
+
+        // Then
+        assertEquals(listOf(QuestionSearchQuery(""), QuestionSearchQuery("Fra")), repository.pagedQueries)
+        assertEquals("Fra", viewModel.uiState.value.searchQuery)
+    }
+
+    @Test
+    fun `closing the search clears the filter without delay`() = runTest(testDispatcher) {
+        // Given
+        val repository = FakeQuestionRepository()
+        val viewModel = viewModel(repository)
+        // Unconfined: the collector starts at once and sees the initial query.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.questions.collect {} }
+        viewModel.onAction(QuestionListAction.SetSearchActive(true))
+        viewModel.onAction(QuestionListAction.UpdateSearchQuery("Pilz"))
+        advanceTimeBy(QuestionListViewModel.SEARCH_DEBOUNCE)
+        runCurrent()
+        assertEquals(QuestionSearchQuery("Pilz"), repository.pagedQueries.last())
+
+        // When
+        viewModel.onAction(QuestionListAction.SetSearchActive(false))
+        runCurrent()
+
+        // Then
+        assertEquals(QuestionSearchQuery(""), repository.pagedQueries.last())
+        assertEquals(QuestionListUiState(), viewModel.uiState.value)
     }
 }

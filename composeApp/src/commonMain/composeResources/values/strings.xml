@@ -14,6 +14,7 @@
     <string name="question_list_search_clear">Suche löschen</string>
     <string name="question_list_search_close">Suche schließen</string>
     <string name="question_list_search_action">Suchen</string>
+    <string name="question_list_search_no_results">Keine Treffer für „%1$s“</string>
 
     <!-- Question detail -->
     <string name="question_detail_title">Frage %1$d</string>
